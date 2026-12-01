@@ -637,8 +637,9 @@ async function runPrediction(silent = false) {
     }
     await fetchPredictionHistory();
     if (!silent) showToast(`${res.model_used.toUpperCase()} predicted ${level} (${res.confidence}% conf) — logged to Cloud DB`, 'success');
-  } catch {
-    if (!silent) showToast('Backend offline — start FastAPI for real ML inference', 'warning');
+  } catch (err) {
+    console.error('Prediction error:', err);
+    if (!silent) showToast(`Prediction failed (${err.message || 'Backend unreachable'})`, 'warning');
   }
 }
 
