@@ -135,9 +135,19 @@ class TrafficMLEngine:
 
         self.train_all()
 
-    def train_all(self, custom_df: pd.DataFrame | None = None) -> Dict[str, Any]:
+    def train_all(self, custom_df: pd.DataFrame | None = None, dataset_source: str = "bangalore") -> Dict[str, Any]:
+        source_label = "Bangalore Greenshields Physics (6,000 rows)"
         if custom_df is not None:
             df = custom_df
+            source_label = f"Custom Dataset ({len(df):,} rows)"
+        elif dataset_source == "uci":
+            from .traffic_sources import prepare_uci_training_df
+            uci_df = prepare_uci_training_df(max_rows=15000)
+            if uci_df is not None:
+                df = uci_df
+                source_label = f"UCI Metro Interstate Traffic ({len(df):,} real rows)"
+            else:
+                df = pd.read_csv(DATA_PATH) if DATA_PATH.exists() else generate_dataset()
         elif DATA_PATH.exists():
             df = pd.read_csv(DATA_PATH)
         else:
