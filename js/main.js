@@ -636,18 +636,82 @@ async function runPrediction(silent = false) {
   }
 }
 
-async function retrainModels() {
-  const btn = $('retrainBtn');
+function renderCloudStatus(cloud) {
+  const modeNames = {
+    uci_replay: 'UCI 48k Real Dataset',
+    physics: 'Bengaluru Physics + Open-Meteo',
+    tomtom: 'TomTom Live Traffic API',
+  };
+  if ($('activeDataModeLabel')) $('activeDataModeLabel').textContent = modeNames[cloud.data_mode] || cloud.data_mode;
+  if ($('dataModeSelect') && $('dataModeSelect').value !== cloud.data_mode) {
+    $('dataModeSelect').value = cloud.data_mode;
+  }
+  if ($('firebaseSyncLabel')) {
+    $('firebaseSyncLabel').textContent = cloud.firebase_connected
+      ? `Connected (${cloud.synced_batches} batches · ${cloud.last_sync_at || 'ready'})`
+      : 'Not Connected (SQLite + HDFS active)';
+  }
+}
+
+function toggleCloudConfig() {
+  const d = $('cloudConfigDrawer');
+  if (d) d.style.display = d.style.display === 'none' ? 'flex' : 'none';
+}
+
+async function changeDataMode(mode) {
+  try {
+    const res = await apiFetch('/cloud/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data_mode: mode }),
+    });
+    renderCloudStatus(res);
+    await simulateIngest();
+    showToast(`Switched live stream to ${mode}`, 'info');
+  } catch {
+    showToast('Start FastAPI backend to switch live stream source', 'warning');
+  }
+}
+
+async function saveCloudConfig() {
+  const fb = $('cfgFirebaseUrl')?.value || '';
+  const tt = $('cfgTomtomKey')?.value || '';
+  try {
+    const res = await apiFetch('/cloud/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firebase_url: fb,
+        tomtom_api_key: tt,
+        data_mode: tt ? 'tomtom' : undefined,
+      }),
+    });
+    renderCloudStatus(res);
+    toggleCloudConfig();
+    await simulateIngest();
+    showToast('Cloud & API integration saved!', 'success');
+  } catch {
+    showToast('Backend offline — start FastAPI first', 'warning');
+  }
+}
+
+async function retrainModels(datasetSource = 'bangalore') {
+  const btn = datasetSource === 'uci' ? $('trainUciBtn') : $('retrainBtn');
+  const orig = btn ? btn.innerHTML : '';
   if (btn) { btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Training…'; btn.disabled = true; }
   try {
-    await apiFetch('/models/retrain', { method: 'POST' });
+    await apiFetch('/models/retrain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataset_source: datasetSource }),
+    });
     await loadModelMetrics();
     await runPrediction(true);
-    showToast('All 3 ML models retrained & evaluated on held-out test split!', 'success');
+    showToast(`All 3 ML models trained on ${datasetSource === 'uci' ? 'UCI 48k real dataset' : 'Bengaluru dataset'}!`, 'success');
   } catch {
     showToast('Retraining requires running FastAPI backend', 'warning');
   } finally {
-    if (btn) { btn.innerHTML = '<i class="fas fa-sync"></i> Retrain'; btn.disabled = false; }
+    if (btn) { btn.innerHTML = orig; btn.disabled = false; }
   }
 }
 
