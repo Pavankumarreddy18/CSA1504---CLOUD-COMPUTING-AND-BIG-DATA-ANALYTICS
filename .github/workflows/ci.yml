@@ -23,26 +23,5 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt httpx pytest
 
-      - name: Verify ML Engine, Routing & FastAPI
-        run: |
-          python -c "
-          from fastapi.testclient import TestClient
-          from backend.app import app
-          with TestClient(app) as client:
-              assert client.get('/api/health').status_code == 200
-              assert client.get('/').status_code == 200
-              assert client.get('/api/live-data').status_code == 200
-              r_pred = client.post('/api/predict', json={
-                  'vehicle_count': 1800, 'avg_speed': 28, 'road_density': 74,
-                  'time_of_day': 'evening_peak', 'weather': 'rain',
-                  'prev_congestion': 'high', 'model': 'xgb'
-              })
-              assert r_pred.status_code == 200
-              r_route = client.post('/api/route', json={
-                  'source': 'airport', 'target': 'city_center', 'algorithm': 'astar'
-              })
-              assert r_route.status_code == 200 and len(r_route.json()['routes']) >= 1
-              r_mr = client.post('/api/mapreduce/run')
-              assert r_mr.status_code == 200
-              print('All TrafficIQ CI checks passed!')
-          "
+      - name: Run pytest suite
+        run: pytest -v
