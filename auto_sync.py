@@ -57,6 +57,11 @@ def sync_changes(changed_files: list[str]) -> None:
         return
 
     push = _run_git("push", "origin", "HEAD")
+    if push.returncode != 0:
+        # Sync remote changes if GitHub has newer commits, then retry push
+        _run_git("pull", "--rebase", "--autostash", "origin", "main")
+        push = _run_git("push", "origin", "HEAD")
+
     if push.returncode == 0:
         print(f"[AutoSync {ts}] Pushed: {msg}")
     else:
