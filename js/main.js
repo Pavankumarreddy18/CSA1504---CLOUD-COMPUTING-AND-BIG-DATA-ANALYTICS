@@ -34,11 +34,14 @@ const getCongColor = d => (d < 40 ? '#22c55e' : d < 70 ? '#f59e0b' : '#ef4444');
 
 async function apiFetch(endpoint, options = {}) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
+  const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, { ...options, signal: ctrl.signal });
     clearTimeout(timer);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}${txt ? ': ' + txt.slice(0, 80) : ''}`);
+    }
     return await res.json();
   } catch (err) {
     clearTimeout(timer);
