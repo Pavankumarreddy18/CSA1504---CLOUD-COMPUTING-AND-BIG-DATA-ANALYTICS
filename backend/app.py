@@ -1,12 +1,13 @@
 """
-TrafficIQ v3.5 – FastAPI Full-Stack Backend
-Upgrades:
-- Real live Bengaluru weather fetched from Open-Meteo (cached every 10 min)
-- Smooth autocorrelated Greenshields time-series telemetry across 6 road corridors
-- Historical 30-minute bootstrap seeding on startup so charts & DB start rich
-- Real ML evaluation (confusion matrix, per-class P/R/F1), audit log & retraining
-- Real HDFS partition preview & paginated SQLite Cloud DB explorer API
-- OSRM street-snapped Dijkstra & A* routes with turn-by-turn street instructions
+TrafficIQ v4.0 – Full-Stack Cloud, Big Data & AI Traffic Platform
+Integrates:
+- Real 48,204-row UCI Metro Interstate Traffic Dataset stream & ML training
+- Optional TomTom Live Traffic Flow API (6 Bengaluru corridors)
+- Live Bengaluru Weather via Open-Meteo API
+- Optional Firebase Realtime Database cloud replication
+- Date-partitioned HDFS JSONL storage + Python MapReduce engine
+- Trained Random Forest, XGBoost & Temporal NN with confusion matrices
+- OSRM street-snapped multi-hop Dijkstra & A* routing
 """
 
 from __future__ import annotations
@@ -23,12 +24,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import requests
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .cloud_sync import CLOUD_STATE, get_cloud_status, sync_to_firebase, update_cloud_config
 from .mapreduce import list_mapreduce_jobs, run_mapreduce_job
 from .ml_engine import TrafficMLEngine
 from .routing import NODES, get_map_segments, recommend_routes
@@ -50,10 +53,12 @@ from .storage import (
     store_sensor_reading,
     store_sensor_readings_batch,
 )
+from .traffic_sources import fetch_tomtom_corridors, get_next_uci_tick
+
+load_dotenv()
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent
 
-# 6 real Bengaluru corridors with baseline Greenshields characteristics
 MONITORED_ROADS: Dict[str, Dict[str, Any]] = {
     "nh48": {"name": "NH-48 Tumkur Rd", "base_density": 34.0, "v_free": 84.0, "cap": 2400},
     "nh44": {"name": "NH-44 Bellary Rd", "base_density": 38.0, "v_free": 80.0, "cap": 2500},
@@ -63,7 +68,6 @@ MONITORED_ROADS: Dict[str, Dict[str, Any]] = {
     "orr": {"name": "Outer Ring Road", "base_density": 81.0, "v_free": 54.0, "cap": 3000},
 }
 
-# Smooth state tracker for mean-reverting time-series telemetry
 _ROAD_STATE: Dict[str, float] = {rid: cfg["base_density"] for rid, cfg in MONITORED_ROADS.items()}
 
 _WEATHER_CACHE: Dict[str, Any] = {
@@ -131,16 +135,12 @@ def _compute_physics_reading(rid: str, cfg: Dict[str, Any], weather: Dict[str, A
     w_pen = {"clear": 0.0, "cloudy": 3.0, "rain": 11.0, "fog": 13.0, "storm": 18.0}.get(w_cond, 0.0)
     target_density = min(96.0, max(12.0, cfg["base_density"] * _diurnal_factor(hour_float) + w_pen))
 
-    # Ornstein-Uhlenbeck smooth step (keeps readings steady without random jumps)
     prev = _ROAD_STATE.get(rid, cfg["base_density"])
     new_density = round(min(97.0, max(10.0, prev + 0.35 * (target_density - prev) + random.uniform(-1.8, 1.8))), 1)
     _ROAD_STATE[rid] = new_density
 
-    # Greenshields speed-density relationship
     w_speed_mult = {"clear": 1.0, "cloudy": 0.96, "rain": 0.80, "fog": 0.74, "storm": 0.65}.get(w_cond, 1.0)
     speed = round(max(8.0, min(95.0, cfg["v_free"] * (1.0 - new_density / 106.0) * w_speed_mult + random.uniform(-1.2, 1.2))), 1)
-
-    # Fundamental traffic flow: q = k * v normalized to corridor capacity
     veh_count = int(max(180, min(3000, (new_density / 100.0) * cfg["cap"] * (0.75 + 0.35 * (speed / cfg["v_free"])))))
 
     return {
@@ -158,11 +158,33 @@ def _compute_physics_reading(rid: str, cfg: Dict[str, Any], weather: Dict[str, A
 
 def _ingest_tick(also_alert: bool = False) -> Dict[str, Any]:
     weather = get_live_bengaluru_weather()
+    mode = CLOUD_STATE.get("data_mode", "uci_replay")
     now_local = datetime.now()
     hour_float = now_local.hour + now_local.minute / 60.0
+
+    readings_map: Optional[Dict[str, Dict[str, Any]]] = None
+    if mode == "tomtom" and CLOUD_STATE.get("tomtom_api_key"):
+        tt = fetch_tomtom_corridors(CLOUD_STATE["tomtom_api_key"])
+        if tt:
+            readings_map = {}
+            for rid, cfg in MONITORED_ROADS.items():
+                base = tt.get(rid) or _compute_physics_reading(rid, cfg, weather, hour_float)
+                base.setdefault("weather", weather["condition"])
+                base.setdefault("temperature", weather["temperature"])
+                base.setdefault("humidity", weather["humidity"])
+                base.setdefault("wind_speed", weather["wind_speed"])
+                readings_map[rid] = base
+    elif mode == "uci_replay":
+        readings_map = get_next_uci_tick()
+
+    if not readings_map:
+        readings_map = {
+            rid: _compute_physics_reading(rid, cfg, weather, hour_float)
+            for rid, cfg in MONITORED_ROADS.items()
+        }
+
     results = {}
-    for rid, cfg in MONITORED_ROADS.items():
-        r = _compute_physics_reading(rid, cfg, weather, hour_float)
+    for rid, r in readings_map.items():
         stored = store_sensor_reading(
             road_id=r["road_id"],
             road_name=r["road_name"],
@@ -176,18 +198,19 @@ def _ingest_tick(also_alert: bool = False) -> Dict[str, Any]:
             also_hdfs=True,
         )
         results[rid] = stored
-        if also_alert and stored["congestion_level"] == "HIGH" and random.random() > 0.75:
+        if also_alert and stored["congestion_level"] == "HIGH" and random.random() > 0.78:
             add_alert(
                 level="high",
                 road_id=rid,
-                title=f"High Congestion — {cfg['name']}",
-                message=f"Density at {r['road_density']}% ({r['avg_speed']} km/h, {r['vehicle_count']} veh/hr). Alternate route advised.",
+                title=f"High Congestion — {r['road_name']}",
+                message=f"Density at {r['road_density']}% ({r['avg_speed']} km/h, {r['vehicle_count']} veh/hr).",
             )
+
+    sync_to_firebase(results, weather)
     return results
 
 
 def _bootstrap_history() -> None:
-    """Seed 25 smooth historical ticks (1 min apart) if DB has fewer than 6 corridors or < 30 rows."""
     latest = get_latest_by_road()
     if len(latest) >= len(MONITORED_ROADS):
         return
@@ -237,7 +260,7 @@ async def lifespan(app: FastAPI):
         bg_task.cancel()
 
 
-app = FastAPI(title="TrafficIQ Cloud & AI Platform", version="3.5.0", lifespan=lifespan)
+app = FastAPI(title="TrafficIQ Cloud & AI Platform", version="4.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -263,13 +286,24 @@ class RouteRequest(BaseModel):
     algorithm: str = "dijkstra"
 
 
+class CloudConfigRequest(BaseModel):
+    firebase_url: Optional[str] = None
+    tomtom_api_key: Optional[str] = None
+    data_mode: Optional[str] = None
+
+
+class RetrainRequest(BaseModel):
+    dataset_source: str = "uci"
+
+
 @app.get("/api/health")
 def health():
     return {
         "status": "online",
-        "version": "3.5.0",
+        "version": "4.0.0",
         "ml_ready": ml_engine is not None,
         "weather_source": _WEATHER_CACHE.get("source"),
+        "cloud": get_cloud_status(),
         "timestamp": datetime.now().isoformat(),
     }
 
@@ -283,10 +317,25 @@ def live_data():
         "sensors": latest,
         "weather": weather,
         "hdfs": hdfs,
+        "cloud": get_cloud_status(),
         "timeseries": get_road_timeseries(25),
         "segments": get_map_segments(latest),
         "timestamp": datetime.now().isoformat(),
     }
+
+
+@app.get("/api/cloud/config")
+def get_cloud_cfg():
+    return get_cloud_status()
+
+
+@app.post("/api/cloud/config")
+def set_cloud_cfg(req: CloudConfigRequest):
+    return update_cloud_config(
+        firebase_url=req.firebase_url,
+        tomtom_api_key=req.tomtom_api_key,
+        data_mode=req.data_mode,
+    )
 
 
 @app.get("/api/records")
@@ -306,7 +355,7 @@ def hdfs_preview(path: str = Query(...)):
 @app.post("/api/ingest")
 def manual_ingest():
     latest = _ingest_tick(also_alert=True)
-    return {"status": "ingested", "sensors": latest, "hdfs": get_hdfs_status()}
+    return {"status": "ingested", "sensors": latest, "hdfs": get_hdfs_status(), "cloud": get_cloud_status()}
 
 
 @app.post("/api/upload-csv")
@@ -378,11 +427,12 @@ def model_metrics():
 
 
 @app.post("/api/models/retrain")
-def retrain_models():
+def retrain_models(req: Optional[RetrainRequest] = None):
     if not ml_engine:
         raise HTTPException(status_code=503, detail="ML Engine initializing")
-    metrics = ml_engine.train_all()
-    return {"status": "retrained", "metrics": metrics}
+    source = req.dataset_source if req else "bangalore"
+    metrics = ml_engine.train_all(dataset_source=source)
+    return {"status": "retrained", "dataset_source": source, "metrics": metrics}
 
 
 @app.post("/api/predict")
