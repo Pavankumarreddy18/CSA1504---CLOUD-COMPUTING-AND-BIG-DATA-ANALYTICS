@@ -1,0 +1,10 @@
+road_name,vehicle_count,avg_speed,road_density,weather
+NH-48 Highway,1120,68.5,34.2,clear
+MG Road,1790,35.0,64.8,cloudy
+Outer Ring Road,2480,16.5,88.4,rain
+NH-48 Highway,980,74.2,29.1,clear
+MG Road,2050,27.4,73.5,rain
+Outer Ring Road,2690,12.8,92.0,fog
+NH-48 Highway,1340,58.0,44.0,clear
+MG Road,1620,41.2,58.0,clear
+Outer Ring Road,2210,21.0,79.5,cloudy

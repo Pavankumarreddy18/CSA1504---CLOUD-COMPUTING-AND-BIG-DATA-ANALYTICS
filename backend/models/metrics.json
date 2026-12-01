@@ -1,0 +1,30 @@
+{
+  "dataset_rows": 6000,
+  "train_rows": 4800,
+  "test_rows": 1200,
+  "models": {
+    "rf": {
+      "name": "Random Forest (200 Trees)",
+      "accuracy": 91.6,
+      "f1_score": 91.6
+    },
+    "xgb": {
+      "name": "XGBoost Classifier",
+      "accuracy": 91.9,
+      "f1_score": 91.9
+    },
+    "lstm": {
+      "name": "Temporal Neural / Time-Series",
+      "accuracy": 91.9,
+      "f1_score": 92.0
+    }
+  },
+  "feature_importance": {
+    "Road Density": 66.2,
+    "Avg Speed": 8.0,
+    "Vehicle Count": 7.3,
+    "Weather": 5.7,
+    "Peak Window": 2.9,
+    "Cyclical Time (sin)": 2.6
+  }
+}

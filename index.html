@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TrafficIQ v3.0 – Cloud Intelligence &amp; AI Traffic Platform</title>
+  <link rel="stylesheet" href="css/style.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+
+<!-- ===== LOADING SCREEN ===== -->
+<div class="loader-screen" id="loaderScreen">
+  <div class="loader-inner">
+    <div class="loader-logo"><i class="fas fa-traffic-light"></i></div>
+    <div class="loader-title">TrafficIQ <span>v3.0</span></div>
+    <div class="loader-bar-wrap"><div class="loader-bar" id="loaderBar"></div></div>
+    <div class="loader-status" id="loaderStatus">Connecting to FastAPI &amp; ML Engine…</div>
+  </div>
+</div>
+
+<!-- ===== TOAST CONTAINER ===== -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ===== ALERT TICKER ===== -->
+<div class="alert-ticker" id="alertTicker">
+  <div class="ticker-label"><i class="fas fa-broadcast-tower"></i> LIVE</div>
+  <div class="ticker-track">
+    <div class="ticker-inner" id="tickerInner">
+      <span>🔴 Heavy congestion on ORR near Silk Board – 42 min delay</span>
+      <span>🟡 Moderate slowdown on MG Road – Signal optimization</span>
+      <span>🟢 NH-48 flowing smoothly – Avg 68 km/h</span>
+      <span>🧠 Real XGBoost &amp; Random Forest inference online</span>
+      <span>🗺️ Multi-hop Dijkstra &amp; A* pathfinding active</span>
+    </div>
+  </div>
+</div>
+
+<!-- ===== NAVBAR ===== -->
+<nav class="navbar" id="navbar">
+  <div class="nav-brand">
+    <div class="brand-icon"><i class="fas fa-traffic-light"></i></div>
+    <div>
+      <span class="brand-name">TrafficIQ</span>
+      <span class="brand-version">v3.0</span>
+    </div>
+  </div>
+
+  <ul class="nav-links" id="navLinks">
+    <li><a href="#home" class="active">Home</a></li>
+    <li><a href="#module1">Data Collection</a></li>
+    <li><a href="#module2">AI Prediction</a></li>
+    <li><a href="#module3">Route Planner</a></li>
+    <li><a href="#dashboard">Dashboard</a></li>
+    <li><a href="#about">About</a></li>
+  </ul>
+
+  <div class="nav-actions">
+    <button class="nav-btn" onclick="exportData()" title="Export CSV"><i class="fas fa-download"></i></button>
+    <button class="nav-btn" id="themeToggle" onclick="toggleTheme()" title="Toggle Dark Mode"><i class="fas fa-moon"></i></button>
+    <div class="nav-live" id="connPill" title="Backend Connection Status">
+      <span class="live-dot" id="connDot"></span>
+      <span id="connText">Connecting…</span>
+    </div>
+    <div class="hamburger" id="hamburger"><span></span><span></span><span></span></div>
+  </div>
+</nav>
+
+<!-- ===== HERO ===== -->
+<section class="hero" id="home">
+  <canvas class="hero-canvas" id="heroCanvas"></canvas>
+  <div class="hero-overlay"></div>
+
+  <div class="hero-content">
+    <div class="hero-badges">
+      <span class="badge glass"><i class="fas fa-cloud"></i> FastAPI + HDFS Store</span>
+      <span class="badge glass"><i class="fas fa-brain"></i> Random Forest + XGBoost</span>
+      <span class="badge glass"><i class="fas fa-route"></i> Dijkstra + A* Graph</span>
+    </div>
+    <h1>Intelligent Traffic<br/><span class="gradient-text">Prediction Platform</span></h1>
+    <p>Full-stack IoT traffic ingestion, Hadoop MapReduce aggregation, scikit-learn &amp; XGBoost congestion prediction, and real multi-hop Dijkstra/A* routing.</p>
+    <div class="hero-btns">
+      <a href="#module1" class="btn btn-primary"><i class="fas fa-play-circle"></i> Explore Modules</a>
+      <a href="#dashboard" class="btn btn-glass"><i class="fas fa-chart-line"></i> Live Dashboard</a>
+    </div>
+    <div class="hero-stats">
+      <div class="stat-card"><h3 id="stat-vehicles">0</h3><p>Vehicles Tracked</p></div>
+      <div class="stat-card"><h3 id="stat-roads">15</h3><p>Junction Nodes</p></div>
+      <div class="stat-card"><h3 id="stat-accuracy">0%</h3><p>ML Test Accuracy</p></div>
+      <div class="stat-card"><h3 id="stat-alerts">0</h3><p>Alerts Logged</p></div>
+    </div>
+  </div>
+
+  <div class="hero-visual">
+    <div class="city-card glass-card">
+      <div class="city-header">
+        <span><i class="fas fa-map-marker-alt"></i> Bangalore Live Network</span>
+        <span class="pulse-dot"></span>
+      </div>
+      <canvas id="cityCanvas" width="420" height="320"></canvas>
+      <div class="city-footer">
+        <span id="city-nh48" class="road-pill green">NH-48 ● LOW</span>
+        <span id="city-mg" class="road-pill orange">MG Road ● MED</span>
+        <span id="city-orr" class="road-pill red">ORR ● HIGH</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ARCHITECTURE ===== -->
+<section class="arch-section" id="architecture">
+  <div class="container">
+    <div class="section-header">
+      <span class="tag">System Architecture</span>
+      <h2>End-to-End Full-Stack Pipeline</h2>
+      <p>Real Python backend serving data ingestion, Hadoop MapReduce, ML inference, and weighted graph routing</p>
+    </div>
+    <div class="arch-flow">
+      <div class="arch-step" data-step="1">
+        <div class="arch-icon-wrap green"><i class="fas fa-road"></i></div>
+        <div class="arch-step-num">01</div>
+        <h4>IoT &amp; CSV Feed</h4>
+        <p>Live road sensors &amp; batch CSV dataset uploads</p>
+        <div class="arch-tech">FastAPI · Stream</div>
+      </div>
+      <div class="arch-connector"><div class="connector-line"></div><i class="fas fa-angle-right"></i></div>
+      <div class="arch-step" data-step="2">
+        <div class="arch-icon-wrap blue"><i class="fas fa-cloud-upload-alt"></i></div>
+        <div class="arch-step-num">02</div>
+        <h4>Cloud DB</h4>
+        <p>SQLAlchemy persistence for real-time telemetry &amp; alerts</p>
+        <div class="arch-tech">SQLite / MongoDB</div>
+      </div>
+      <div class="arch-connector"><div class="connector-line"></div><i class="fas fa-angle-right"></i></div>
+      <div class="arch-step" data-step="3">
+        <div class="arch-icon-wrap purple"><i class="fas fa-database"></i></div>
+        <div class="arch-step-num">03</div>
+        <h4>HDFS &amp; MapReduce</h4>
+        <p>Date-partitioned JSONL files &amp; Python Map-Shuffle-Reduce</p>
+        <div class="arch-tech">HDFS · MapReduce</div>
+      </div>
+      <div class="arch-connector"><div class="connector-line"></div><i class="fas fa-angle-right"></i></div>
+      <div class="arch-step" data-step="4">
+        <div class="arch-icon-wrap orange"><i class="fas fa-brain"></i></div>
+        <div class="arch-step-num">04</div>
+        <h4>Trained ML Models</h4>
+        <p>Random Forest, XGBoost, Temporal Neural Classifier</p>
+        <div class="arch-tech">scikit-learn · XGB</div>
+      </div>
+      <div class="arch-connector"><div class="connector-line"></div><i class="fas fa-angle-right"></i></div>
+      <div class="arch-step" data-step="5">
+        <div class="arch-icon-wrap red"><i class="fas fa-map-marked-alt"></i></div>
+        <div class="arch-step-num">05</div>
+        <h4>Graph Routing</h4>
+        <p>Multi-hop Dijkstra &amp; A* on live road network</p>
+        <div class="arch-tech">Leaflet · OSM</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== MODULE 1: DATA COLLECTION ===== -->
+<section class="module-section" id="module1">
+  <div class="container">
+    <div class="section-header">
+      <span class="tag green-tag"><i class="fas fa-satellite-dish"></i> Module 1</span>
+      <h2>Traffic Data Collection &amp; Cloud Storage</h2>
+      <p>Live telemetry persisted to Cloud DB and date-partitioned HDFS JSONL storage — supports batch CSV uploads</p>
+    </div>
+
+    <div class="sensor-grid">
+      <!-- NH-48 -->
+      <div class="sensor-card" id="card-nh48">
+        <div class="sensor-top">
+          <div class="sensor-title"><i class="fas fa-road"></i> NH-48 Highway</div>
+          <span class="live-badge">● LIVE</span>
+        </div>
+        <div class="sensor-metrics">
+          <div class="metric-box"><span class="mval" id="nh48-count">--</span><span class="mlabel">Vehicles/hr</span></div>
+          <div class="metric-box"><span class="mval" id="nh48-speed">--</span><span class="mlabel">km/h Speed</span></div>
+          <div class="metric-box"><span class="mval" id="nh48-density">--</span><span class="mlabel">Density %</span></div>
+        </div>
+        <div class="sparkline-wrap"><canvas id="spark-nh48" height="40"></canvas></div>
+        <div class="cong-bar"><div class="cong-fill" id="fill-nh48"></div></div>
+        <div class="sensor-footer">
+          <span class="cong-label" id="label-nh48">LOW</span>
+          <span class="sensor-time" id="time-nh48">--:--</span>
+        </div>
+      </div>
+
+      <!-- MG Road -->
+      <div class="sensor-card" id="card-mg">
+        <div class="sensor-top">
+          <div class="sensor-title"><i class="fas fa-road"></i> MG Road</div>
+          <span class="live-badge">● LIVE</span>
+        </div>
+        <div class="sensor-metrics">
+          <div class="metric-box"><span class="mval" id="mg-count">--</span><span class="mlabel">Vehicles/hr</span></div>
+          <div class="metric-box"><span class="mval" id="mg-speed">--</span><span class="mlabel">km/h Speed</span></div>
+          <div class="metric-box"><span class="mval" id="mg-density">--</span><span class="mlabel">Density %</span></div>
+        </div>
+        <div class="sparkline-wrap"><canvas id="spark-mg" height="40"></canvas></div>
+        <div class="cong-bar"><div class="cong-fill" id="fill-mg"></div></div>
+        <div class="sensor-footer">
+          <span class="cong-label" id="label-mg">MEDIUM</span>
+          <span class="sensor-time" id="time-mg">--:--</span>
+        </div>
+      </div>
+
+      <!-- ORR -->
+      <div class="sensor-card" id="card-orr">
+        <div class="sensor-top">
+          <div class="sensor-title"><i class="fas fa-road"></i> Outer Ring Road</div>
+          <span class="live-badge">● LIVE</span>
+        </div>
+        <div class="sensor-metrics">
+          <div class="metric-box"><span class="mval" id="orr-count">--</span><span class="mlabel">Vehicles/hr</span></div>
+          <div class="metric-box"><span class="mval" id="orr-speed">--</span><span class="mlabel">km/h Speed</span></div>
+          <div class="metric-box"><span class="mval" id="orr-density">--</span><span class="mlabel">Density %</span></div>
+        </div>
+        <div class="sparkline-wrap"><canvas id="spark-orr" height="40"></canvas></div>
+        <div class="cong-bar"><div class="cong-fill" id="fill-orr"></div></div>
+        <div class="sensor-footer">
+          <span class="cong-label" id="label-orr">HIGH</span>
+          <span class="sensor-time" id="time-orr">--:--</span>
+        </div>
+      </div>
+
+      <!-- Weather -->
+      <div class="sensor-card weather-card">
+        <div class="sensor-top">
+          <div class="sensor-title"><i class="fas fa-cloud-sun"></i> Weather Station</div>
+          <span class="live-badge">● LIVE</span>
+        </div>
+        <div class="weather-big">
+          <i class="fas fa-sun" id="weather-icon"></i>
+          <span id="weather-temp">28°C</span>
+        </div>
+        <div class="weather-grid">
+          <div class="weather-item"><i class="fas fa-tint"></i><span id="weather-humid">65</span>% Humidity</div>
+          <div class="weather-item"><i class="fas fa-wind"></i><span id="weather-wind">12</span> km/h</div>
+          <div class="weather-item"><i class="fas fa-eye"></i><span id="weather-vis">Good</span> Vis</div>
+          <div class="weather-item"><i class="fas fa-cloud"></i><span id="weather-cond">Clear</span></div>
+        </div>
+        <div class="weather-impact-row">
+          Traffic Impact: <span class="impact-pill" id="weather-impact">LOW</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cloud Storage & HDFS Partition Panel -->
+    <div class="storage-panel">
+      <div class="storage-panel-header">
+        <div>
+          <h3><i class="fas fa-layer-group"></i> Hadoop HDFS &amp; Cloud Storage</h3>
+          <p id="hdfsSubtext">Date-partitioned JSONL files + SQLAlchemy cloud store</p>
+        </div>
+        <div class="storage-actions">
+          <input type="file" id="csvUploadInput" accept=".csv" hidden onchange="uploadCSV(this)"/>
+          <button class="pill-btn purple" onclick="document.getElementById('csvUploadInput').click()"><i class="fas fa-upload"></i> Upload CSV</button>
+          <button class="pill-btn green" onclick="simulateIngest()"><i class="fas fa-sync-alt"></i> Ingest Data</button>
+          <button class="pill-btn blue" onclick="exportData()"><i class="fas fa-file-csv"></i> Export CSV</button>
+        </div>
+      </div>
+      <div class="storage-kpis">
+        <div class="skpi"><div class="skpi-icon"><i class="fas fa-database"></i></div><div><b id="stor-records">0</b><p>Cloud DB Records</p></div></div>
+        <div class="skpi"><div class="skpi-icon"><i class="fas fa-file-alt"></i></div><div><b id="stor-hdfs-recs">0</b><p>HDFS JSONL Lines</p></div></div>
+        <div class="skpi"><div class="skpi-icon"><i class="fas fa-hdd"></i></div><div><b id="stor-size">0 KB</b><p>HDFS Disk Size</p></div></div>
+        <div class="skpi"><div class="skpi-icon"><i class="fas fa-folder-open"></i></div><div><b id="stor-parts">0</b><p>HDFS Partitions</p></div></div>
+        <div class="skpi"><div class="skpi-icon"><i class="fas fa-bolt"></i></div><div><b id="stor-ingest">3 rec/tick</b><p>Ingest Rate</p></div></div>
+      </div>
+
+      <!-- Real HDFS Partition Explorer -->
+      <div class="hdfs-partitions" id="hdfsPartitions">
+        <div class="hp-title"><i class="fas fa-folder-tree"></i> Active HDFS Partitions</div>
+        <div class="hp-list" id="hdfsPartitionList">
+          <div class="hp-chip">/traffic/year=2026/month=12/day=01/part-00000.jsonl</div>
+        </div>
+      </div>
+
+      <div class="terminal" id="dataLog">
+        <div class="log-line"><span class="lt">--:--:--</span><span class="lr">SYSTEM</span><span class="ld">Waiting for sensor telemetry stream…</span><span class="ls ok">✓ Ready</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== MODULE 2: AI PREDICTION ===== -->
+<section class="module-section alt-bg" id="module2">
+  <div class="container">
+    <div class="section-header">
+      <span class="tag purple-tag"><i class="fas fa-brain"></i> Module 2</span>
+      <h2>AI-Based Traffic Prediction</h2>
+      <p>Trained scikit-learn Random Forest, XGBoost, and Temporal Neural models classify congestion with real test-split evaluation</p>
+    </div>
+
+    <div class="pred-layout">
+      <!-- Input Panel -->
+      <div class="pred-input-panel panel">
+        <h3><i class="fas fa-sliders-h"></i> ML Prediction Engine</h3>
+
+        <div class="model-tabs">
+          <button class="mtab active" onclick="selectModel(this,'rf')"><i class="fas fa-tree"></i> Random Forest</button>
+          <button class="mtab" onclick="selectModel(this,'xgb')"><i class="fas fa-bolt"></i> XGBoost</button>
+          <button class="mtab" onclick="selectModel(this,'lstm')"><i class="fas fa-wave-square"></i> Temporal NN</button>
+        </div>
+
+        <div class="model-info" id="modelInfo">
+          <div class="mi-badge purple">Ensemble</div>
+          <span>Test Accuracy: <b id="modelAccDisplay">--%</b></span>
+          <span>F1: <b id="modelF1Display">--%</b></span>
+        </div>
+
+        <div class="params-section">
+          <h4>Input Parameters</h4>
+          <div class="param-row">
+            <label>Vehicle Count <span id="inp-vehicles-val" class="pval">1500</span></label>
+            <input type="range" id="inp-vehicles" min="100" max="3000" value="1500" oninput="updatePrediction()"/>
+            <div class="range-labels"><span>100</span><span>3000</span></div>
+          </div>
+          <div class="param-row">
+            <label>Avg Speed (km/h) <span id="inp-speed-val" class="pval">50</span></label>
+            <input type="range" id="inp-speed" min="5" max="120" value="50" oninput="updatePrediction()"/>
+            <div class="range-labels"><span>5</span><span>120</span></div>
+          </div>
+          <div class="param-row">
+            <label>Road Density (%) <span id="inp-density-val" class="pval">50</span></label>
+            <input type="range" id="inp-density" min="5" max="100" value="50" oninput="updatePrediction()"/>
+            <div class="range-labels"><span>5%</span><span>100%</span></div>
+          </div>
+          <div class="param-selects">
+            <div class="psel">
+              <label><i class="fas fa-clock"></i> Time of Day</label>
+              <select id="inp-time" onchange="updatePrediction()">
+                <option value="morning_peak">Morning Peak (7–10 AM)</option>
+                <option value="midday" selected>Midday (10 AM–4 PM)</option>
+                <option value="evening_peak">Evening Peak (4–8 PM)</option>
+                <option value="night">Night (8 PM–6 AM)</option>
+              </select>
+            </div>
+            <div class="psel">
+              <label><i class="fas fa-cloud-sun"></i> Weather</label>
+              <select id="inp-weather" onchange="updatePrediction()">
+                <option value="clear" selected>Clear / Sunny</option>
+                <option value="cloudy">Cloudy</option>
+                <option value="rain">Rainy</option>
+                <option value="fog">Foggy</option>
+                <option value="storm">Storm</option>
+              </select>
+            </div>
+            <div class="psel">
+              <label><i class="fas fa-history"></i> Previous Congestion</label>
+              <select id="inp-prev" onchange="updatePrediction()">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-primary full-btn" onclick="runPrediction()">
+          <i class="fas fa-magic"></i> Run AI Prediction
+        </button>
+      </div>
+
+      <!-- Result Panel -->
+      <div class="pred-result-panel panel">
+        <div class="result-hero" id="resultHero">
+          <div class="result-label">ML Predicted Congestion</div>
+          <div class="result-level-wrap">
+            <div class="result-level" id="predLevel">MEDIUM</div>
+            <div class="confidence-bar-wrap">
+              <div class="confidence-bar" id="confBar" style="width:58%"></div>
+            </div>
+            <div class="confidence-score"><span id="gaugePercent">58%</span> Congestion Score · Confidence <b id="predConf">--%</b></div>
+          </div>
+
+          <!-- Class Probability Bars -->
+          <div class="prob-breakdown" id="probBreakdown">
+            <div class="prob-item"><span>LOW</span><div class="pb-track"><div class="pb-fill low" id="probLowBar" style="width:15%"></div></div><b id="probLowPct">15%</b></div>
+            <div class="prob-item"><span>MED</span><div class="pb-track"><div class="pb-fill med" id="probMedBar" style="width:65%"></div></div><b id="probMedPct">65%</b></div>
+            <div class="prob-item"><span>HIGH</span><div class="pb-track"><div class="pb-fill high" id="probHighBar" style="width:20%"></div></div><b id="probHighPct">20%</b></div>
+          </div>
+
+          <div class="result-pills">
+            <div class="rpill"><i class="fas fa-car"></i><span>Volume: <b id="predVolume">1,850 veh/hr</b></span></div>
+            <div class="rpill"><i class="fas fa-bullseye"></i><span>Test Acc: <b id="predAccuracy">--%</b></span></div>
+            <div class="rpill"><i class="fas fa-clock"></i><span>Window: <b>Next 30 min</b></span></div>
+            <div class="rpill"><i class="fas fa-hourglass-half"></i><span>Est Delay: <b id="predDelay">~12 min</b></span></div>
+          </div>
+        </div>
+        <div class="chart-block">
+          <h4><i class="fas fa-chart-area"></i> 24-Hour ML Forecast Curve</h4>
+          <canvas id="forecastChart" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historical & Explainability Charts -->
+    <div class="hist-panel panel">
+      <div class="hist-header">
+        <h3><i class="fas fa-chart-bar"></i> Model Analytics &amp; Explainability</h3>
+        <div class="hist-tabs">
+          <span class="dataset-badge" id="datasetBadge">Trained on 6,000 Traffic Records</span>
+        </div>
+      </div>
+      <div class="hist-charts">
+        <div class="hchart-box"><h5>XGBoost Feature Importance (%)</h5><canvas id="featureChart" height="200"></canvas></div>
+        <div class="hchart-box"><h5>Live Congestion Distribution</h5><canvas id="congPieChart" height="200"></canvas></div>
+        <div class="hchart-box"><h5>Model Test Accuracy Comparison</h5><canvas id="modelChart" height="200"></canvas></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== MODULE 3: ROUTE RECOMMENDATION ===== -->
+<section class="module-section" id="module3">
+  <div class="container">
+    <div class="section-header">
+      <span class="tag red-tag"><i class="fas fa-route"></i> Module 3</span>
+      <h2>Autonomous Route Recommendation</h2>
+      <p>Multi-hop Dijkstra's &amp; A* search across 15 Bangalore junctions weighted by live congestion telemetry</p>
+    </div>
+
+    <div class="route-layout">
+      <div class="route-panel panel">
+        <h3><i class="fas fa-search-location"></i> Find Optimal Route</h3>
+        <div class="route-form">
+          <div class="form-field">
+            <label><span class="pin red">●</span> From (Origin Junction)</label>
+            <select id="routeFrom">
+              <option value="airport">Kempegowda International Airport</option>
+              <option value="yelahanka">Yelahanka New Town</option>
+              <option value="hebbal">Hebbal Flyover</option>
+              <option value="whitefield">Whitefield (ITPL)</option>
+              <option value="kr_puram">KR Puram Hanging Bridge</option>
+              <option value="marathahalli">Marathahalli Bridge</option>
+              <option value="electronic_city">Electronic City Phase 1</option>
+              <option value="koramangala">Koramangala Sony Signal</option>
+              <option value="hsr">HSR Layout BDA</option>
+              <option value="jayanagar">Jayanagar 4th Block</option>
+            </select>
+          </div>
+          <div class="swap-btn" onclick="swapLocations()" title="Swap Origin & Destination"><i class="fas fa-exchange-alt"></i></div>
+          <div class="form-field">
+            <label><span class="pin green">●</span> To (Destination Junction)</label>
+            <select id="routeTo">
+              <option value="city_center" selected>City Center (MG Road)</option>
+              <option value="majestic">Majestic (Central Station)</option>
+              <option value="indiranagar">Indiranagar 100ft Rd</option>
+              <option value="koramangala">Koramangala Sony Signal</option>
+              <option value="hsr">HSR Layout BDA</option>
+              <option value="silk_board">Silk Board Junction</option>
+              <option value="electronic_city">Electronic City Phase 1</option>
+              <option value="whitefield">Whitefield (ITPL)</option>
+              <option value="jayanagar">Jayanagar 4th Block</option>
+              <option value="airport">Kempegowda International Airport</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label><i class="fas fa-code-branch"></i> Pathfinding Algorithm</label>
+            <select id="routeAlgo">
+              <option value="dijkstra">Dijkstra's Algorithm (Congestion-Weighted)</option>
+              <option value="astar">A* Algorithm (Haversine Heuristic)</option>
+            </select>
+          </div>
+          <button class="btn btn-primary full-btn" onclick="findRoute()">
+            <i class="fas fa-route"></i> Compute Optimal Routes
+          </button>
+        </div>
+
+        <div class="route-results" id="routeResults">
+          <div class="route-card best selected" onclick="selectRoute(this, 0)">
+            <div class="rc-top"><span class="rc-badge best-badge"><i class="fas fa-star"></i> Recommended</span><span class="rc-time" id="rt1-eta">ETA: -- min</span></div>
+            <div class="rc-name" id="rt1-name">Computing optimal path…</div>
+            <div class="rc-path" id="rt1-path"></div>
+            <div class="rc-stats">
+              <span><i class="fas fa-road"></i> <span id="rt1-dist">-- km</span></span>
+              <span><i class="fas fa-clock"></i> <span id="rt1-time">-- min</span></span>
+              <span class="pill-green" id="rt1-cong">● Low</span>
+            </div>
+            <div class="rc-bar"><div style="width:28%" class="rcb-fill green-fill" id="rt1-bar"></div></div>
+          </div>
+
+          <div class="route-card" onclick="selectRoute(this, 1)">
+            <div class="rc-top"><span class="rc-badge alt-badge">Alternative 1</span><span class="rc-time" id="rt2-eta">ETA: -- min</span></div>
+            <div class="rc-name" id="rt2-name">Alternative path 1</div>
+            <div class="rc-path" id="rt2-path"></div>
+            <div class="rc-stats">
+              <span><i class="fas fa-road"></i> <span id="rt2-dist">-- km</span></span>
+              <span><i class="fas fa-clock"></i> <span id="rt2-time">-- min</span></span>
+              <span class="pill-orange" id="rt2-cong">● Medium</span>
+            </div>
+            <div class="rc-bar"><div style="width:60%" class="rcb-fill orange-fill" id="rt2-bar"></div></div>
+          </div>
+
+          <div class="route-card" onclick="selectRoute(this, 2)">
+            <div class="rc-top"><span class="rc-badge slow-badge">Alternative 2</span><span class="rc-time" id="rt3-eta">ETA: -- min</span></div>
+            <div class="rc-name" id="rt3-name">Alternative path 2</div>
+            <div class="rc-path" id="rt3-path"></div>
+            <div class="rc-stats">
+              <span><i class="fas fa-road"></i> <span id="rt3-dist">-- km</span></span>
+              <span><i class="fas fa-clock"></i> <span id="rt3-time">-- min</span></span>
+              <span class="pill-red" id="rt3-cong">● High</span>
+            </div>
+            <div class="rc-bar"><div style="width:90%" class="rcb-fill red-fill" id="rt3-bar"></div></div>
+          </div>
+
+          <div class="saved-banner"><i class="fas fa-leaf"></i> Save <b id="time-saved">-- min</b> and ~<b id="fuel-saved">--L</b> fuel vs congested path</div>
+        </div>
+      </div>
+
+      <div class="map-panel panel">
+        <div class="map-top">
+          <h3><i class="fas fa-map"></i> Live Road Graph &amp; Multi-Hop Route</h3>
+          <div class="map-controls">
+            <button class="map-btn active" onclick="toggleLayer(this,'congestion')">Congestion</button>
+            <button class="map-btn" onclick="toggleLayer(this,'heatmap')">Heatmap</button>
+          </div>
+        </div>
+        <div id="trafficMap"></div>
+        <div class="map-legend">
+          <span class="leg-item"><span class="leg-dot" style="background:#22c55e"></span>Low</span>
+          <span class="leg-item"><span class="leg-dot" style="background:#f59e0b"></span>Medium</span>
+          <span class="leg-item"><span class="leg-dot" style="background:#ef4444"></span>High</span>
+          <span class="leg-item"><span class="leg-dot" style="background:#2563eb"></span>Selected Dijkstra/A* Route</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div class="alerts-panel panel">
+      <div class="alerts-header">
+        <h3><i class="fas fa-bell"></i> Real-Time Traffic Alerts</h3>
+        <div class="alerts-controls">
+          <span class="alert-count-badge" id="alertCount">0 Active</span>
+          <button class="pill-btn" onclick="clearAlerts()"><i class="fas fa-check-double"></i> Clear All</button>
+        </div>
+      </div>
+      <div class="alerts-list" id="alertsList"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DASHBOARD ===== -->
+<section class="module-section alt-bg" id="dashboard">
+  <div class="container">
+    <div class="section-header">
+      <span class="tag blue-tag"><i class="fas fa-tachometer-alt"></i> Live Dashboard</span>
+      <h2>Big Data Analytics &amp; MapReduce</h2>
+      <p>Real-time telemetry KPIs and on-demand Python MapReduce aggregation over HDFS partitions</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-left"><div class="kpi-icon"><i class="fas fa-car"></i></div></div>
+        <div class="kpi-mid"><h3 id="kpi-total">24,891</h3><p>Active Vehicle Flow</p></div>
+        <div class="kpi-spark"><canvas id="spark-kpi1" height="40"></canvas></div>
+        <div class="kpi-change up"><i class="fas fa-arrow-up"></i> Live</div>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-left"><div class="kpi-icon"><i class="fas fa-tachometer-alt"></i></div></div>
+        <div class="kpi-mid"><h3 id="kpi-speed">47 km/h</h3><p>Avg Network Speed</p></div>
+        <div class="kpi-spark"><canvas id="spark-kpi2" height="40"></canvas></div>
+        <div class="kpi-change up"><i class="fas fa-tachometer-alt"></i> Avg</div>
+      </div>
+      <div class="kpi-card kpi-yellow">
+        <div class="kpi-left"><div class="kpi-icon"><i class="fas fa-road"></i></div></div>
+        <div class="kpi-mid"><h3 id="kpi-cong">63%</h3><p>Network Congestion</p></div>
+        <div class="kpi-spark"><canvas id="spark-kpi3" height="40"></canvas></div>
+        <div class="kpi-change up"><i class="fas fa-wave-square"></i> Load</div>
+      </div>
+      <div class="kpi-card kpi-red">
+        <div class="kpi-left"><div class="kpi-icon"><i class="fas fa-bell"></i></div></div>
+        <div class="kpi-mid"><h3 id="kpi-alerts">3</h3><p>Active Alerts</p></div>
+        <div class="kpi-spark"><canvas id="spark-kpi4" height="40"></canvas></div>
+        <div class="kpi-change up"><i class="fas fa-shield-alt"></i> Monitored</div>
+      </div>
+    </div>
+
+    <div class="dash-charts">
+      <div class="dc-box dc-wide panel">
+        <div class="dc-header"><h4><i class="fas fa-chart-area"></i> Real-Time Vehicle Count</h4><div class="dc-legend"><span class="dcl blue">■ NH-48</span><span class="dcl purple">■ MG Road</span><span class="dcl red">■ ORR</span></div></div>
+        <canvas id="realtimeChart" height="180"></canvas>
+      </div>
+      <div class="dc-box panel">
+        <h4><i class="fas fa-radar"></i> Road Speed Profile</h4>
+        <canvas id="speedChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- Hadoop MapReduce Runner -->
+    <div class="hadoop-cluster panel">
+      <div class="hc-header">
+        <div>
+          <h3><i class="fas fa-server"></i> Hadoop HDFS &amp; MapReduce Engine</h3>
+          <p class="hc-sub">Run Map → Shuffle/Sort → Reduce over persisted HDFS JSONL partitions</p>
+        </div>
+        <div class="hc-badges">
+          <button class="pill-btn green" id="runMrBtn" onclick="triggerMapReduce()"><i class="fas fa-play"></i> Run MapReduce Job</button>
+          <span class="hc-badge green"><i class="fas fa-circle"></i> 5 Nodes Online</span>
+        </div>
+      </div>
+
+      <!-- Live MapReduce Aggregation Results -->
+      <div class="mr-output-box" id="mrOutputBox">
+        <div class="mro-head">
+          <span><i class="fas fa-check-circle"></i> Latest MapReduce Output: <b id="mrOutMeta">Run a job to view aggregated HDFS stats</b></span>
+        </div>
+        <div class="mro-grid" id="mrOutputGrid"></div>
+      </div>
+
+      <div class="mr-jobs">
+        <h4>MapReduce Execution History</h4>
+        <div class="job-table" id="mrJobsTable">
+          <div class="jt-head"><span>Job ID</span><span>Task</span><span>Records / Time</span><span>Status</span><span>Node</span></div>
+          <div class="jt-row"><span class="jid">job_init</span><span>Waiting for backend job list…</span><div class="jp"><span>--</span></div><span class="js queued">Pending</span><span class="jnode">--</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ABOUT ===== -->
+<section class="about-section" id="about">
+  <div class="container">
+    <div class="section-header">
+      <span class="tag light-tag">Project Info</span>
+      <h2>About This Platform</h2>
+      <p>Complete full-stack Cloud Computing &amp; Big Data Analytics implementation</p>
+    </div>
+
+    <div class="tech-grid">
+      <div class="tech-card"><i class="fab fa-python"></i><h4>FastAPI + Python</h4><p>REST API server, async IoT ingestion &amp; CSV pipeline</p></div>
+      <div class="tech-card"><i class="fas fa-database"></i><h4>HDFS + MapReduce</h4><p>Partitioned JSONL storage &amp; Map-Shuffle-Reduce</p></div>
+      <div class="tech-card"><i class="fas fa-cloud"></i><h4>SQLAlchemy Cloud DB</h4><p>Structured persistence for sensors, alerts &amp; logs</p></div>
+      <div class="tech-card"><i class="fas fa-tree"></i><h4>Random Forest</h4><p>180-tree scikit-learn ensemble classifier</p></div>
+      <div class="tech-card"><i class="fas fa-bolt"></i><h4>XGBoost</h4><p>220-estimator gradient boosted decision trees</p></div>
+      <div class="tech-card"><i class="fas fa-wave-square"></i><h4>Temporal Neural Net</h4><p>MLP with cyclical sin/cos hour encoding</p></div>
+      <div class="tech-card"><i class="fas fa-project-diagram"></i><h4>Dijkstra / A*</h4><p>Multi-hop road graph routing with live weights</p></div>
+      <div class="tech-card"><i class="fas fa-map"></i><h4>OpenStreetMap</h4><p>Leaflet interactive live network visualization</p></div>
+    </div>
+
+    <div class="modules-row">
+      <div class="mod-card">
+        <div class="mod-num" style="color:#4ade80">01</div>
+        <h4>Data Collection &amp; Cloud Storage</h4>
+        <ul>
+          <li>Background async sensor ingestion</li>
+          <li>Batch CSV upload into HDFS &amp; DB</li>
+          <li>Date-partitioned JSONL files</li>
+          <li>Live export to CSV</li>
+        </ul>
+      </div>
+      <div class="mod-card">
+        <div class="mod-num" style="color:#a78bfa">02</div>
+        <h4>AI-Based Traffic Prediction</h4>
+        <ul>
+          <li>Trained on 6,000 physics-curve rows</li>
+          <li>Real test-split Accuracy &amp; F1 metrics</li>
+          <li>Class probability breakdown (L/M/H)</li>
+          <li>24-hour model-generated forecast</li>
+        </ul>
+      </div>
+      <div class="mod-card">
+        <div class="mod-num" style="color:#f87171">03</div>
+        <h4>Route Recommendation</h4>
+        <ul>
+          <li>15-node Bangalore junction graph</li>
+          <li>Dijkstra's &amp; Haversine A* search</li>
+          <li>Top-3 distinct multi-hop routes</li>
+          <li>Live alert engine &amp; fuel savings</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FOOTER ===== -->
+<footer class="footer">
+  <div class="container">
+    <div class="footer-top">
+      <div class="footer-brand"><i class="fas fa-traffic-light"></i> TrafficIQ <span>v3.0 Full-Stack</span></div>
+      <div class="footer-links">
+        <a href="#home">Home</a><a href="#module1">Module 1</a><a href="#module2">Module 2</a>
+        <a href="#module3">Module 3</a><a href="#dashboard">Dashboard</a>
+      </div>
+    </div>
+    <div class="footer-divider"></div>
+    <div class="footer-bottom">
+      <p>Cloud-Based Intelligent Traffic Prediction &amp; Big Data Analytics Platform</p>
+      <p>FastAPI · HDFS MapReduce · Random Forest · XGBoost · Dijkstra's · A* · OpenStreetMap</p>
+    </div>
+  </div>
+</footer>
+
+<script src="js/main.js"></script>
+</body>
+</html>

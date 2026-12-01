@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+
+# Runtime Cloud DB & HDFS Logs (auto-generated on startup)
+backend/data/*.db
+backend/hdfs_store/traffic/
+backend/hdfs_store/aggregated/
+
+# Trained Binary Artifacts (auto-trained & cached on first launch)
+backend/models/*.joblib
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
