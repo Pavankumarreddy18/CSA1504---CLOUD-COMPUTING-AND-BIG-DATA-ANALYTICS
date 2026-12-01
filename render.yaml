@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: trafficiq-cloud-platform
+    env: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: TRAFFIC_DATA_MODE
+        value: uci_replay
+      - key: FIREBASE_DB_URL
+        sync: false
+      - key: TOMTOM_API_KEY
+        sync: false
