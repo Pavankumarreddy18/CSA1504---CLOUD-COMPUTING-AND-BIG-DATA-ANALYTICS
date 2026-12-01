@@ -345,7 +345,10 @@
       <div class="pred-input-panel panel">
         <div class="pred-top-row">
           <h3><i class="fas fa-sliders-h"></i> ML Prediction Engine</h3>
-          <button class="pill-btn" id="retrainBtn" onclick="retrainModels()"><i class="fas fa-sync"></i> Retrain</button>
+          <div style="display:flex;gap:6px">
+            <button class="pill-btn purple" id="trainUciBtn" onclick="retrainModels('uci')" title="Train RF, XGBoost & Neural Net on real UCI 48k dataset"><i class="fas fa-database"></i> Train UCI</button>
+            <button class="pill-btn" id="retrainBtn" onclick="retrainModels('bangalore')"><i class="fas fa-sync"></i> Retrain</button>
+          </div>
         </div>
 
         <div class="model-tabs">

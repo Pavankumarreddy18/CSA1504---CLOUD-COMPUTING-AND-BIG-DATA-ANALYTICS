@@ -447,6 +447,7 @@ async function fetchLiveData() {
     const data = await apiFetch('/live-data');
     setConnectionStatus(true);
     applySensorData(data.sensors, data.weather, data.hdfs, data.timeseries, data.segments);
+    if (data.cloud) renderCloudStatus(data.cloud);
   } catch {
     setConnectionStatus(false);
     // Smooth deterministic offline fallback
