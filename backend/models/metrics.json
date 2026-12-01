@@ -4,19 +4,130 @@
   "test_rows": 1200,
   "models": {
     "rf": {
-      "name": "Random Forest (200 Trees)",
+      "name": "Random Forest (180 Trees)",
       "accuracy": 91.6,
-      "f1_score": 91.6
+      "f1_score": 91.6,
+      "confusion_matrix": [
+        [
+          540,
+          37,
+          0
+        ],
+        [
+          32,
+          360,
+          11
+        ],
+        [
+          0,
+          21,
+          199
+        ]
+      ],
+      "per_class": {
+        "LOW": {
+          "precision": 94.4,
+          "recall": 93.6,
+          "f1": 94.0,
+          "support": 577
+        },
+        "MEDIUM": {
+          "precision": 86.1,
+          "recall": 89.3,
+          "f1": 87.7,
+          "support": 403
+        },
+        "HIGH": {
+          "precision": 94.8,
+          "recall": 90.5,
+          "f1": 92.6,
+          "support": 220
+        }
+      }
     },
     "xgb": {
       "name": "XGBoost Classifier",
       "accuracy": 91.9,
-      "f1_score": 91.9
+      "f1_score": 91.9,
+      "confusion_matrix": [
+        [
+          540,
+          37,
+          0
+        ],
+        [
+          27,
+          359,
+          17
+        ],
+        [
+          0,
+          16,
+          204
+        ]
+      ],
+      "per_class": {
+        "LOW": {
+          "precision": 95.2,
+          "recall": 93.6,
+          "f1": 94.4,
+          "support": 577
+        },
+        "MEDIUM": {
+          "precision": 87.1,
+          "recall": 89.1,
+          "f1": 88.1,
+          "support": 403
+        },
+        "HIGH": {
+          "precision": 92.3,
+          "recall": 92.7,
+          "f1": 92.5,
+          "support": 220
+        }
+      }
     },
     "lstm": {
       "name": "Temporal Neural / Time-Series",
       "accuracy": 91.9,
-      "f1_score": 92.0
+      "f1_score": 92.0,
+      "confusion_matrix": [
+        [
+          542,
+          35,
+          0
+        ],
+        [
+          32,
+          363,
+          8
+        ],
+        [
+          0,
+          22,
+          198
+        ]
+      ],
+      "per_class": {
+        "LOW": {
+          "precision": 94.4,
+          "recall": 93.9,
+          "f1": 94.2,
+          "support": 577
+        },
+        "MEDIUM": {
+          "precision": 86.4,
+          "recall": 90.1,
+          "f1": 88.2,
+          "support": 403
+        },
+        "HIGH": {
+          "precision": 96.1,
+          "recall": 90.0,
+          "f1": 93.0,
+          "support": 220
+        }
+      }
     }
   },
   "feature_importance": {
