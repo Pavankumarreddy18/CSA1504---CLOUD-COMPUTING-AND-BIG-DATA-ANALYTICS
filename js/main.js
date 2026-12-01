@@ -510,7 +510,10 @@ async function loadModelMetrics() {
   try {
     const data = await apiFetch('/models/metrics');
     State.modelMetrics = data.models || {};
-    if ($('datasetBadge')) $('datasetBadge').textContent = `Evaluated on ${data.test_rows?.toLocaleString() || '1,200'} Held-Out Test Rows (${data.dataset_rows?.toLocaleString() || '6,000'} Total)`;
+    if ($('datasetBadge')) {
+      const src = data.dataset_source ? `${data.dataset_source} · ` : '';
+      $('datasetBadge').textContent = `${src}${data.test_rows?.toLocaleString() || '1,200'} Held-Out Test Rows`;
+    }
     if ($('stat-accuracy')) $('stat-accuracy').textContent = `${State.modelMetrics.xgb?.accuracy || 91.9}%`;
 
     if (data.feature_importance && State.chartInstances.feature) {
