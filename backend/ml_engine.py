@@ -308,11 +308,50 @@ class TrafficMLEngine:
         clf = self.models[key]
         hour = hour_override if hour_override is not None else TIME_TO_HOUR.get(time_of_day, 13)
 
-        X_row = self._build_feature_row(
-            vehicle_count, avg_speed, road_density, hour, weather, prev_congestion
+        # Batch predict current input + all 24 hours in ONE vectorized call (fast!)
+        if hasattr(clf, "n_jobs"):
+            clf.n_jobs = 1
+        rows: List[Dict[str, Any]] = []
+        w_code = WEATHER_MAP.get(weather.lower(), 0)
+        p_code = PREV_MAP.get(prev_congestion.lower(), 1)
+        rows.append(
+            {
+                "vehicle_count": int(vehicle_count),
+                "avg_speed": float(avg_speed),
+                "road_density": float(road_density),
+                "hour": int(hour),
+                "hour_sin": math.sin(2 * math.pi * hour / 24.0),
+                "hour_cos": math.cos(2 * math.pi * hour / 24.0),
+                "is_peak": 1 if (7 <= hour <= 10 or 17 <= hour <= 20) else 0,
+                "weather_code": w_code,
+                "prev_congestion": p_code,
+            }
         )
-        pred_cls = int(clf.predict(X_row)[0])
-        proba = clf.predict_proba(X_row)[0]
+        for h in range(24):
+            morning = math.exp(-0.5 * ((h - 9.0) / 2.0) ** 2)
+            evening = math.exp(-0.5 * ((h - 18.2) / 2.2) ** 2)
+            tf = 0.35 + 0.65 * max(morning, evening)
+            h_dens = min(98.0, max(10.0, road_density * (0.55 + 0.6 * tf)))
+            h_spd = max(10.0, min(100.0, avg_speed * (1.25 - 0.55 * tf)))
+            h_cnt = int(min(3000, max(150, vehicle_count * (0.5 + 0.65 * tf))))
+            rows.append(
+                {
+                    "vehicle_count": h_cnt,
+                    "avg_speed": h_spd,
+                    "road_density": h_dens,
+                    "hour": h,
+                    "hour_sin": math.sin(2 * math.pi * h / 24.0),
+                    "hour_cos": math.cos(2 * math.pi * h / 24.0),
+                    "is_peak": 1 if (7 <= h <= 10 or 17 <= h <= 20) else 0,
+                    "weather_code": w_code,
+                    "prev_congestion": p_code,
+                }
+            )
+
+        X_batch = pd.DataFrame(rows, columns=FEATURE_COLS)
+        all_probas = clf.predict_proba(X_batch)
+        proba = all_probas[0]
+        pred_cls = int(np.argmax(proba))
 
         score = int(round((proba[0] * 20.0) + (proba[1] * 55.0) + (proba[2] * 90.0)))
         score = max(5, min(99, score))
@@ -324,15 +363,7 @@ class TrafficMLEngine:
         estimated_delay = int(round(max(2, (score - 20) * 0.55)))
 
         hourly_scores: List[int] = []
-        for h in range(24):
-            morning = math.exp(-0.5 * ((h - 9.0) / 2.0) ** 2)
-            evening = math.exp(-0.5 * ((h - 18.2) / 2.2) ** 2)
-            tf = 0.35 + 0.65 * max(morning, evening)
-            h_dens = min(98.0, max(10.0, road_density * (0.55 + 0.6 * tf)))
-            h_spd = max(10.0, min(100.0, avg_speed * (1.25 - 0.55 * tf)))
-            h_cnt = int(min(3000, max(150, vehicle_count * (0.5 + 0.65 * tf))))
-            Xh = self._build_feature_row(h_cnt, h_spd, h_dens, h, weather, prev_congestion)
-            ph = clf.predict_proba(Xh)[0]
+        for ph in all_probas[1:]:
             sc = int(round((ph[0] * 18.0) + (ph[1] * 55.0) + (ph[2] * 92.0)))
             hourly_scores.append(max(5, min(98, sc)))
 
