@@ -250,15 +250,34 @@
     <div class="storage-panel">
       <div class="storage-panel-header">
         <div>
-          <h3><i class="fas fa-layer-group"></i> Hadoop HDFS &amp; SQLite Cloud Store</h3>
-          <p id="hdfsSubtext">Click any HDFS partition chip below to inspect raw stored JSONL lines</p>
+          <h3><i class="fas fa-layer-group"></i> Data Source, Firebase Cloud &amp; HDFS Store</h3>
+          <p id="hdfsSubtext">Stream Mode: <b id="activeDataModeLabel">UCI 48k Real Dataset</b> · Firebase: <b id="firebaseSyncLabel">Not Connected</b></p>
         </div>
         <div class="storage-actions">
+          <select id="dataModeSelect" class="mode-select" onchange="changeDataMode(this.value)" title="Switch Live Telemetry Source">
+            <option value="uci_replay" selected>Source: UCI 48k Real Dataset</option>
+            <option value="physics">Source: Bengaluru Physics + Open-Meteo</option>
+            <option value="tomtom">Source: TomTom Live Traffic API</option>
+          </select>
+          <button class="pill-btn" onclick="toggleCloudConfig()"><i class="fas fa-cog"></i> Cloud Keys</button>
           <input type="file" id="csvUploadInput" accept=".csv" hidden onchange="uploadCSV(this)"/>
           <button class="pill-btn purple" onclick="document.getElementById('csvUploadInput').click()"><i class="fas fa-upload"></i> Upload CSV</button>
           <button class="pill-btn green" onclick="simulateIngest()"><i class="fas fa-sync-alt"></i> Ingest Tick</button>
           <button class="pill-btn blue" onclick="exportData()"><i class="fas fa-file-csv"></i> Export CSV</button>
         </div>
+      </div>
+
+      <!-- Optional Cloud & Live API Config Drawer -->
+      <div class="cloud-config-drawer" id="cloudConfigDrawer" style="display:none">
+        <div class="ccd-field">
+          <label><i class="fas fa-fire"></i> Firebase RTDB URL (optional)</label>
+          <input type="url" id="cfgFirebaseUrl" placeholder="https://your-project-default-rtdb.firebaseio.com"/>
+        </div>
+        <div class="ccd-field">
+          <label><i class="fas fa-satellite"></i> TomTom Traffic API Key (optional)</label>
+          <input type="password" id="cfgTomtomKey" placeholder="Paste TomTom Developer API key"/>
+        </div>
+        <button class="btn btn-primary" style="padding:9px 18px;font-size:0.82rem" onclick="saveCloudConfig()"><i class="fas fa-save"></i> Save &amp; Sync</button>
       </div>
 
       <div class="storage-kpis">
