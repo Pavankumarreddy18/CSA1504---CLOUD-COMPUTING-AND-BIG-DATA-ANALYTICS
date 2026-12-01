@@ -1,9 +1,8 @@
 """
 AI-Based Traffic Prediction Engine (Module 2).
-Generates/loads a realistic multi-road Bangalore traffic dataset, trains three
-real ML classifiers (Random Forest, XGBoost, and Time-Series Temporal MLP),
-persists artifacts with joblib, evaluates real test-split accuracy/F1, and
-serves predictions + 24-hour forecasts + feature contributions.
+Trains and evaluates Random Forest, XGBoost, and Temporal Neural classifiers
+with full classification report, 3x3 confusion matrix, feature importances,
+and model-generated 24-hour forecasts.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
@@ -54,12 +53,10 @@ FEATURE_COLS = [
 
 
 def generate_dataset(n_rows: int = 6000, seed: int = 42) -> pd.DataFrame:
-    """Synthesize a physically realistic traffic dataset based on Greenshields flow-density curves."""
     rng = np.random.default_rng(seed)
     hours = rng.integers(0, 24, size=n_rows)
     weather_codes = rng.choice([0, 1, 2, 3, 4], size=n_rows, p=[0.52, 0.22, 0.16, 0.06, 0.04])
 
-    # Bimodal commute curve (peaks around 9 AM and 6 PM)
     morning = np.exp(-0.5 * ((hours - 9.0) / 1.8) ** 2)
     evening = np.exp(-0.5 * ((hours - 18.2) / 2.1) ** 2)
     time_factor = 0.25 + 0.70 * np.maximum(morning, evening)
@@ -72,27 +69,22 @@ def generate_dataset(n_rows: int = 6000, seed: int = 42) -> pd.DataFrame:
         5.0,
         99.0,
     )
-
-    # Greenshields speed-density relationship: v = v_free * (1 - k/k_jam)
     v_free = rng.uniform(75.0, 95.0, size=n_rows)
     speed = np.clip(
         v_free * (1.0 - (density / 108.0)) * (1.0 - weather_penalty * 0.45) + rng.normal(0, 5.0, n_rows),
         6.0,
         115.0,
     )
-
     vehicle_count = np.clip(
         (density * 28.0) * (0.7 + 0.4 * time_factor) + rng.normal(0, 140.0, n_rows),
         100,
         3000,
     ).astype(int)
 
-    # Previous congestion correlated with current state + noise
     raw_score = 0.42 * density + 0.35 * ((115.0 - speed) / 110.0) * 100.0 + 0.23 * (vehicle_count / 30.0)
     prev_noise = raw_score + rng.normal(0, 12.0, n_rows)
     prev_cong = np.where(prev_noise < 42, 0, np.where(prev_noise < 68, 1, 2))
 
-    # Target label (0=LOW, 1=MEDIUM, 2=HIGH)
     final_score = raw_score + weather_penalty * 20.0 + rng.normal(0, 3.0, n_rows)
     target = np.where(final_score < 42, 0, np.where(final_score < 68, 1, 2))
 
@@ -131,12 +123,15 @@ class TrafficMLEngine:
         lstm_path = MODELS_DIR / "temporal_mlp.joblib"
 
         if rf_path.exists() and xgb_path.exists() and lstm_path.exists() and METRICS_PATH.exists():
-            self.models["rf"] = joblib.load(rf_path)
-            self.models["xgb"] = joblib.load(xgb_path)
-            self.models["lstm"] = joblib.load(lstm_path)
             with open(METRICS_PATH, "r", encoding="utf-8") as f:
-                self.metrics = json.load(f)
-            return
+                loaded_metrics = json.load(f)
+            # Ensure rich confusion matrix & per-class metrics exist; otherwise retrain once
+            if "confusion_matrix" in loaded_metrics.get("models", {}).get("xgb", {}):
+                self.models["rf"] = joblib.load(rf_path)
+                self.models["xgb"] = joblib.load(xgb_path)
+                self.models["lstm"] = joblib.load(lstm_path)
+                self.metrics = loaded_metrics
+                return
 
         self.train_all()
 
@@ -156,11 +151,9 @@ class TrafficMLEngine:
             X, y, test_size=0.2, random_state=42, stratify=y
         )
 
-        # 1. Random Forest
         rf = RandomForestClassifier(n_estimators=180, max_depth=14, random_state=42, n_jobs=-1)
         rf.fit(X_train, y_train)
 
-        # 2. XGBoost
         xgb = XGBClassifier(
             n_estimators=220,
             max_depth=6,
@@ -173,7 +166,6 @@ class TrafficMLEngine:
         )
         xgb.fit(X_train, y_train)
 
-        # 3. Time-Series Temporal Neural Net (cyclical hour + lag features)
         lstm_mlp = Pipeline(
             [
                 ("scaler", StandardScaler()),
@@ -195,7 +187,6 @@ class TrafficMLEngine:
         joblib.dump(xgb, MODELS_DIR / "xgboost.joblib")
         joblib.dump(lstm_mlp, MODELS_DIR / "temporal_mlp.joblib")
 
-        # Real test evaluation
         metrics_out: Dict[str, Any] = {
             "dataset_rows": int(len(df)),
             "train_rows": int(len(X_train)),
@@ -205,7 +196,7 @@ class TrafficMLEngine:
         }
 
         names = {
-            "rf": "Random Forest (200 Trees)",
+            "rf": "Random Forest (180 Trees)",
             "xgb": "XGBoost Classifier",
             "lstm": "Temporal Neural / Time-Series",
         }
@@ -213,13 +204,32 @@ class TrafficMLEngine:
             preds = clf.predict(X_test)
             acc = round(float(accuracy_score(y_test, preds)) * 100, 1)
             f1 = round(float(f1_score(y_test, preds, average="weighted")) * 100, 1)
+            cm = confusion_matrix(y_test, preds, labels=[0, 1, 2]).tolist()
+            rep = classification_report(
+                y_test,
+                preds,
+                labels=[0, 1, 2],
+                target_names=["LOW", "MEDIUM", "HIGH"],
+                output_dict=True,
+                zero_division=0,
+            )
+            per_class = {
+                lbl: {
+                    "precision": round(rep[lbl]["precision"] * 100, 1),
+                    "recall": round(rep[lbl]["recall"] * 100, 1),
+                    "f1": round(rep[lbl]["f1-score"] * 100, 1),
+                    "support": int(rep[lbl]["support"]),
+                }
+                for lbl in ("LOW", "MEDIUM", "HIGH")
+            }
             metrics_out["models"][key] = {
                 "name": names[key],
                 "accuracy": acc,
                 "f1_score": f1,
+                "confusion_matrix": cm,
+                "per_class": per_class,
             }
 
-        # Extract feature importances from XGBoost & Random Forest
         xgb_imp = xgb.feature_importances_
         pretty_names = {
             "vehicle_count": "Vehicle Count",
@@ -293,18 +303,15 @@ class TrafficMLEngine:
         pred_cls = int(clf.predict(X_row)[0])
         proba = clf.predict_proba(X_row)[0]
 
-        # Continuous congestion score (0..100) weighted by class probabilities
         score = int(round((proba[0] * 20.0) + (proba[1] * 55.0) + (proba[2] * 90.0)))
         score = max(5, min(99, score))
         level = LABEL_NAMES[pred_cls]
         confidence = round(float(max(proba)) * 100, 1)
 
-        # Expected traffic volume in next 30 min window
         peak_mult = 1.18 if (7 <= hour <= 10 or 17 <= hour <= 20) else 0.96
         expected_volume = int(round(vehicle_count * peak_mult + (score * 4.5)))
         estimated_delay = int(round(max(2, (score - 20) * 0.55)))
 
-        # Generate 24-hour forecast curve using the real trained model
         hourly_scores: List[int] = []
         for h in range(24):
             morning = math.exp(-0.5 * ((h - 9.0) / 2.0) ** 2)
@@ -323,8 +330,8 @@ class TrafficMLEngine:
         return {
             "model_used": key,
             "model_name": model_info.get("name", key.upper()),
-            "model_accuracy": model_info.get("accuracy", 91.5),
-            "model_f1": model_info.get("f1_score", 91.2),
+            "model_accuracy": model_info.get("accuracy", 91.6),
+            "model_f1": model_info.get("f1_score", 91.6),
             "congestion_level": level,
             "congestion_score": score,
             "confidence": confidence,
