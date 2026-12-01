@@ -1,8 +1,7 @@
 """
 Cloud Storage & HDFS-Partitioned Persistence Layer.
-Combines SQLAlchemy (cloud NoSQL/SQL abstraction for real-time telemetry,
-alerts, predictions, and MapReduce jobs) with Hive/HDFS-style partitioned
-JSONL files on disk for distributed batch MapReduce processing.
+Combines SQLAlchemy (real-time telemetry, predictions, alerts, MapReduce jobs)
+with Hive/HDFS-style date-partitioned JSONL files on disk.
 """
 
 from __future__ import annotations
@@ -56,8 +55,8 @@ class SensorReading(Base):
     avg_speed = Column(Float, nullable=False)
     road_density = Column(Float, nullable=False)
     weather = Column(String(32), default="clear")
-    temperature = Column(Float, default=28.0)
-    humidity = Column(Integer, default=62)
+    temperature = Column(Float, default=24.0)
+    humidity = Column(Integer, default=65)
     wind_speed = Column(Float, default=12.0)
     congestion_level = Column(String(16), nullable=False)
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
@@ -83,7 +82,7 @@ class TrafficAlert(Base):
     __tablename__ = "traffic_alerts"
 
     id = Column(Integer, primary_key=True, index=True)
-    level = Column(String(16), nullable=False)  # high, medium, low
+    level = Column(String(16), nullable=False)
     road_id = Column(String(32), nullable=True)
     title = Column(String(128), nullable=False)
     message = Column(Text, nullable=False)
@@ -118,9 +117,8 @@ def classify_congestion(density: float, speed: float) -> str:
     return "HIGH"
 
 
-def write_hdfs_record(record: Dict[str, Any]) -> str:
-    """Append a sensor record to a date-partitioned HDFS JSONL file."""
-    now = datetime.now()
+def write_hdfs_record(record: Dict[str, Any], ts: Optional[datetime] = None) -> str:
+    now = ts or datetime.now()
     part_dir = (
         HDFS_TRAFFIC
         / f"year={now.year}"
@@ -141,14 +139,14 @@ def store_sensor_reading(
     avg_speed: float,
     road_density: float,
     weather: str = "clear",
-    temperature: float = 28.0,
-    humidity: int = 62,
+    temperature: float = 24.0,
+    humidity: int = 65,
     wind_speed: float = 12.0,
     also_hdfs: bool = True,
+    custom_ts: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Persist a single reading to SQLite cloud DB and optionally HDFS partitions."""
     cong = classify_congestion(road_density, avg_speed)
-    now_utc = datetime.now(timezone.utc)
+    now_utc = custom_ts or datetime.now(timezone.utc)
 
     with SessionLocal() as db:
         row = SensorReading(
@@ -168,6 +166,7 @@ def store_sensor_reading(
         db.commit()
         db.refresh(row)
 
+    local_hour = now_utc.astimezone().hour if now_utc.tzinfo else now_utc.hour
     payload = {
         "id": row.id,
         "road_id": road_id,
@@ -177,19 +176,20 @@ def store_sensor_reading(
         "road_density": round(float(road_density), 1),
         "weather": weather.lower(),
         "temperature": round(float(temperature), 1),
+        "humidity": int(humidity),
+        "wind_speed": round(float(wind_speed), 1),
         "congestion_level": cong,
-        "hour": datetime.now().hour,
+        "hour": local_hour,
         "timestamp": now_utc.isoformat(),
     }
 
     if also_hdfs:
-        write_hdfs_record(payload)
+        write_hdfs_record(payload, ts=now_utc.astimezone() if now_utc.tzinfo else now_utc)
 
     return payload
 
 
 def store_sensor_readings_batch(records: List[Dict[str, Any]], also_hdfs: bool = True) -> int:
-    """Persist a batch of sensor readings in a single DB transaction and HDFS append."""
     if not records:
         return 0
     now_utc = datetime.now(timezone.utc)
@@ -198,6 +198,8 @@ def store_sensor_readings_batch(records: List[Dict[str, Any]], also_hdfs: bool =
     hdfs_lines = []
 
     for rec in records:
+        ts_utc = rec.get("timestamp_utc") or now_utc
+        ts_local = ts_utc.astimezone() if ts_utc.tzinfo else ts_utc
         cong = classify_congestion(rec["road_density"], rec["avg_speed"])
         db_rows.append(
             SensorReading(
@@ -207,11 +209,11 @@ def store_sensor_readings_batch(records: List[Dict[str, Any]], also_hdfs: bool =
                 avg_speed=round(float(rec["avg_speed"]), 1),
                 road_density=round(float(rec["road_density"]), 1),
                 weather=rec.get("weather", "clear").lower(),
-                temperature=28.0,
-                humidity=62,
-                wind_speed=12.0,
+                temperature=round(float(rec.get("temperature", 24.0)), 1),
+                humidity=int(rec.get("humidity", 65)),
+                wind_speed=round(float(rec.get("wind_speed", 12.0)), 1),
                 congestion_level=cong,
-                timestamp=now_utc,
+                timestamp=ts_utc,
             )
         )
         hdfs_lines.append(
@@ -224,8 +226,8 @@ def store_sensor_readings_batch(records: List[Dict[str, Any]], also_hdfs: bool =
                     "road_density": round(float(rec["road_density"]), 1),
                     "weather": rec.get("weather", "clear").lower(),
                     "congestion_level": cong,
-                    "hour": now_local.hour,
-                    "timestamp": now_utc.isoformat(),
+                    "hour": ts_local.hour,
+                    "timestamp": ts_utc.isoformat(),
                 }
             )
         )
@@ -249,7 +251,6 @@ def store_sensor_readings_batch(records: List[Dict[str, Any]], also_hdfs: bool =
 
 
 def get_latest_by_road() -> Dict[str, Dict[str, Any]]:
-    """Fetch the latest reading for each monitored road."""
     with SessionLocal() as db:
         subq = (
             db.query(
@@ -282,8 +283,60 @@ def get_latest_by_road() -> Dict[str, Dict[str, Any]]:
         return result
 
 
+def get_recent_records(
+    limit: int = 30,
+    road_id: Optional[str] = None,
+    congestion: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        q = db.query(SensorReading)
+        if road_id and road_id != "all":
+            q = q.filter(SensorReading.road_id == road_id)
+        if congestion and congestion != "all":
+            q = q.filter(SensorReading.congestion_level == congestion.upper())
+        rows = q.order_by(desc(SensorReading.id)).limit(limit).all()
+        return [
+            {
+                "id": r.id,
+                "road_id": r.road_id,
+                "road_name": r.road_name,
+                "vehicle_count": r.vehicle_count,
+                "avg_speed": r.avg_speed,
+                "road_density": r.road_density,
+                "weather": r.weather,
+                "temperature": r.temperature,
+                "congestion_level": r.congestion_level,
+                "timestamp": r.timestamp.isoformat() if r.timestamp else "",
+            }
+            for r in rows
+        ]
+
+
+def get_road_timeseries(limit_per_road: int = 25) -> Dict[str, Any]:
+    """Return ordered recent history per road so Dashboard charts initialize populated."""
+    with SessionLocal() as db:
+        rows = (
+            db.query(SensorReading)
+            .order_by(desc(SensorReading.id))
+            .limit(limit_per_road * 8)
+            .all()
+        )
+    by_road: Dict[str, List[Dict[str, Any]]] = {}
+    for r in reversed(rows):
+        by_road.setdefault(r.road_id, []).append(
+            {
+                "count": r.vehicle_count,
+                "speed": r.avg_speed,
+                "density": r.road_density,
+                "ts": r.timestamp.strftime("%H:%M:%S") if r.timestamp else "",
+            }
+        )
+    for k in by_road:
+        by_road[k] = by_road[k][-limit_per_road:]
+    return by_road
+
+
 def get_hdfs_status() -> Dict[str, Any]:
-    """Inspect real HDFS partition files on disk and DB record counts."""
     files: List[Dict[str, Any]] = []
     total_bytes = 0
     total_lines = 0
@@ -303,9 +356,7 @@ def get_hdfs_status() -> Dict[str, Any]:
                     "path": "/" + str(fp.relative_to(HDFS_ROOT)).replace("\\", "/"),
                     "size_kb": round(size / 1024, 2),
                     "records": lines,
-                    "modified": datetime.fromtimestamp(fp.stat().st_mtime).strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    ),
+                    "modified": datetime.fromtimestamp(fp.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
                 }
             )
 
@@ -322,6 +373,17 @@ def get_hdfs_status() -> Dict[str, Any]:
         "partition_count": len(files),
         "partitions": files[:15],
     }
+
+
+def preview_hdfs_file(rel_path: str, limit: int = 12) -> Dict[str, Any]:
+    clean = rel_path.lstrip("/").replace("..", "")
+    fp = (HDFS_ROOT / clean).resolve()
+    if not str(fp).startswith(str(HDFS_ROOT.resolve())) or not fp.exists():
+        return {"path": rel_path, "lines": [], "error": "Partition not found"}
+    with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+        all_lines = f.read().splitlines()
+    tail = all_lines[-limit:] if len(all_lines) > limit else all_lines
+    return {"path": "/" + clean.replace("\\", "/"), "total_lines": len(all_lines), "lines": tail}
 
 
 def add_alert(level: str, title: str, message: str, road_id: Optional[str] = None) -> Dict[str, Any]:
@@ -410,3 +472,24 @@ def log_prediction(
         )
         db.add(row)
         db.commit()
+
+
+def get_prediction_history(limit: int = 12) -> List[Dict[str, Any]]:
+    with SessionLocal() as db:
+        rows = db.query(PredictionLog).order_by(desc(PredictionLog.id)).limit(limit).all()
+        return [
+            {
+                "id": r.id,
+                "model_name": r.model_name.upper(),
+                "vehicle_count": r.vehicle_count,
+                "avg_speed": r.avg_speed,
+                "road_density": r.road_density,
+                "time_of_day": r.time_of_day,
+                "weather": r.weather,
+                "predicted_level": r.predicted_level,
+                "congestion_score": r.congestion_score,
+                "confidence": r.confidence,
+                "timestamp": r.timestamp.isoformat() if r.timestamp else "",
+            }
+            for r in rows
+        ]
