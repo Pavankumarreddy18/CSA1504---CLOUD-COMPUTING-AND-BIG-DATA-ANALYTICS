@@ -18,3 +18,4 @@ backend/models/*.joblib
 .DS_Store
 Thumbs.db
 *.log
+.pytest_cache/

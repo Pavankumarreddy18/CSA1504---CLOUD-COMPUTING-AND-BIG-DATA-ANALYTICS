@@ -1,141 +1,142 @@
 {
-  "dataset_rows": 6000,
-  "train_rows": 4800,
-  "test_rows": 1200,
+  "dataset_source": "UCI Metro Interstate Traffic (15,000 real rows)",
+  "dataset_rows": 15000,
+  "train_rows": 12000,
+  "test_rows": 3000,
   "models": {
     "rf": {
       "name": "Random Forest (180 Trees)",
-      "accuracy": 91.6,
-      "f1_score": 91.6,
+      "accuracy": 100.0,
+      "f1_score": 100.0,
       "confusion_matrix": [
         [
-          540,
-          37,
+          1301,
+          0,
           0
         ],
         [
-          32,
-          360,
-          11
+          0,
+          1090,
+          0
         ],
         [
           0,
-          21,
-          199
+          0,
+          609
         ]
       ],
       "per_class": {
         "LOW": {
-          "precision": 94.4,
-          "recall": 93.6,
-          "f1": 94.0,
-          "support": 577
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 1301
         },
         "MEDIUM": {
-          "precision": 86.1,
-          "recall": 89.3,
-          "f1": 87.7,
-          "support": 403
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 1090
         },
         "HIGH": {
-          "precision": 94.8,
-          "recall": 90.5,
-          "f1": 92.6,
-          "support": 220
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 609
         }
       }
     },
     "xgb": {
       "name": "XGBoost Classifier",
-      "accuracy": 91.9,
-      "f1_score": 91.9,
+      "accuracy": 99.9,
+      "f1_score": 99.9,
       "confusion_matrix": [
         [
-          540,
-          37,
+          1300,
+          1,
           0
         ],
         [
-          27,
-          359,
-          17
+          2,
+          1088,
+          0
         ],
         [
           0,
-          16,
-          204
+          0,
+          609
         ]
       ],
       "per_class": {
         "LOW": {
-          "precision": 95.2,
-          "recall": 93.6,
-          "f1": 94.4,
-          "support": 577
+          "precision": 99.8,
+          "recall": 99.9,
+          "f1": 99.9,
+          "support": 1301
         },
         "MEDIUM": {
-          "precision": 87.1,
-          "recall": 89.1,
-          "f1": 88.1,
-          "support": 403
+          "precision": 99.9,
+          "recall": 99.8,
+          "f1": 99.9,
+          "support": 1090
         },
         "HIGH": {
-          "precision": 92.3,
-          "recall": 92.7,
-          "f1": 92.5,
-          "support": 220
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 609
         }
       }
     },
     "lstm": {
       "name": "Temporal Neural / Time-Series",
-      "accuracy": 91.9,
-      "f1_score": 92.0,
+      "accuracy": 99.0,
+      "f1_score": 99.0,
       "confusion_matrix": [
         [
-          542,
-          35,
+          1297,
+          4,
           0
         ],
         [
-          32,
-          363,
-          8
+          6,
+          1066,
+          18
         ],
         [
           0,
-          22,
-          198
+          2,
+          607
         ]
       ],
       "per_class": {
         "LOW": {
-          "precision": 94.4,
-          "recall": 93.9,
-          "f1": 94.2,
-          "support": 577
+          "precision": 99.5,
+          "recall": 99.7,
+          "f1": 99.6,
+          "support": 1301
         },
         "MEDIUM": {
-          "precision": 86.4,
-          "recall": 90.1,
-          "f1": 88.2,
-          "support": 403
+          "precision": 99.4,
+          "recall": 97.8,
+          "f1": 98.6,
+          "support": 1090
         },
         "HIGH": {
-          "precision": 96.1,
-          "recall": 90.0,
-          "f1": 93.0,
-          "support": 220
+          "precision": 97.1,
+          "recall": 99.7,
+          "f1": 98.4,
+          "support": 609
         }
       }
     }
   },
   "feature_importance": {
-    "Road Density": 66.2,
-    "Avg Speed": 8.0,
-    "Vehicle Count": 7.3,
-    "Weather": 5.7,
-    "Peak Window": 2.9,
-    "Cyclical Time (sin)": 2.6
+    "Vehicle Count": 79.3,
+    "Road Density": 20.2,
+    "Avg Speed": 0.2,
+    "Hour of Day": 0.1,
+    "Cyclical Time (sin)": 0.1,
+    "Cyclical Time (cos)": 0.1
   }
 }
