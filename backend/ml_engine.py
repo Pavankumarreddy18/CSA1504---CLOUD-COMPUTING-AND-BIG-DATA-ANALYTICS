@@ -198,6 +198,7 @@ class TrafficMLEngine:
         joblib.dump(lstm_mlp, MODELS_DIR / "temporal_mlp.joblib")
 
         metrics_out: Dict[str, Any] = {
+            "dataset_source": source_label,
             "dataset_rows": int(len(df)),
             "train_rows": int(len(X_train)),
             "test_rows": int(len(X_test)),
